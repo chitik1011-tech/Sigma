@@ -26,6 +26,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -146,16 +150,15 @@ private class Game(context:Context) {
         } catch(_:Exception) { history=listOf(Snapshot(Rules.initial(),0,0));moves=emptyList();active=false;finished=null }
     }
 }
-private val Yellow=Color(0xFFFFCF39)
-private val Blue=Color(0xFF427AFF)
-private val Mint=Color(0xFF67D6AD)
+private val Mint=Color(0xFFB7D886)
+private val PixelShape=RoundedCornerShape(2.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun Verity(g:Game) {
     val dark=when(g.theme){1->false;2->true;else->isSystemInDarkTheme()}
-    val colors=if(dark) darkColorScheme(primary=Mint,background=Color(0xFF101A19),surface=Color(0xFF182825),surfaceVariant=Color(0xFF263B35))
-        else lightColorScheme(primary=Color(0xFF176B51),background=Color(0xFFF2F6F1),surface=Color.White,surfaceVariant=Color(0xFFDCEBE3))
-    MaterialTheme(colorScheme=colors) {
+    val colors=if(dark) darkColorScheme(primary=Mint,onPrimary=Color(0xFF202917),background=Color(0xFF181A17),surface=Color(0xFF262924),surfaceVariant=Color(0xFF333B2B),outline=Color(0xFF555C4E))
+        else lightColorScheme(primary=Color(0xFF42652B),onPrimary=Color.White,background=Color(0xFFEDE9DC),surface=Color(0xFFF9F5E9),surfaceVariant=Color(0xFFDCE4CA),outline=Color(0xFF969C86))
+    MaterialTheme(colorScheme=colors,shapes=Shapes(extraSmall=PixelShape,small=PixelShape,medium=PixelShape,large=PixelShape,extraLarge=PixelShape)) {
         var setup by remember{mutableStateOf(!g.active)}
         var settings by remember{mutableStateOf(false)}
         var showHistory by remember{mutableStateOf(false)}
@@ -179,13 +182,25 @@ private val Mint=Color(0xFF67D6AD)
                 delay(250);val now=SystemClock.elapsedRealtime();g.tick(now-last);last=now
             }
         }
-        Scaffold(topBar={TopAppBar(title={Column{Text("VERITY",letterSpacing=3.sp);Text("CHECKERS  /  РУССКИЕ ШАШКИ",style=MaterialTheme.typography.labelSmall)}},actions={TextButton(onClick={settings=true}){Text("Настройки")}})}){padding->
+        Scaffold(topBar={TopAppBar(title={Row(verticalAlignment=Alignment.CenterVertically){
+            Face(1,false,Modifier.size(36.dp))
+            Column(Modifier.padding(start=8.dp)){
+                Text("VERITY",fontFamily=FontFamily.Monospace,fontWeight=FontWeight.Black,letterSpacing=2.sp,fontSize=23.sp,maxLines=1)
+                Text("CHECKERS / 8×8",fontFamily=FontFamily.Monospace,fontSize=10.sp,letterSpacing=1.sp,maxLines=1)
+            }
+        }},actions={TextButton(onClick={settings=true},contentPadding=PaddingValues(horizontal=12.dp)){Text("Настройки",fontSize=13.sp,maxLines=1)}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))}){padding->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){TextButton(onClick={setup=true}){Text("Новая игра")};TextButton(onClick={stats=true}){Text("Статистика")}}
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        PixelButton("Новая игра",Modifier.weight(1f),accent=true,onClick={setup=true})
+                        PixelButton("Статистика",Modifier.weight(1f),onClick={stats=true})
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Player(g,-1)
                     Spacer(Modifier.height(10.dp))
-                    Board(g,Modifier.widthIn(max=480.dp).fillMaxWidth().aspectRatio(1f)){if(g.tap(it))feedback()}
+                    Box(Modifier.widthIn(max=480.dp).fillMaxWidth().background(Color(0xFF3D3123)).border(1.dp,Color(0xFF91754D)).padding(4.dp)){
+                        Board(g,Modifier.fillMaxWidth().aspectRatio(1f)){if(g.tap(it))feedback()}
+                    }
                     Spacer(Modifier.height(10.dp))
                     Player(g,1)
                     Spacer(Modifier.height(12.dp))
@@ -201,15 +216,15 @@ private val Mint=Color(0xFF67D6AD)
                     }
                     val victoryScale=remember{Animatable(1f)}
                     LaunchedEffect(g.finished){if(g.finished!=null){victoryScale.snapTo(.75f);victoryScale.animateTo(1f,spring(dampingRatio=.38f))}else victoryScale.snapTo(1f)}
-                    Text(message,modifier=Modifier.graphicsLayer{scaleX=victoryScale.value;scaleY=victoryScale.value},style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                    Text(message,modifier=Modifier.graphicsLayer{scaleX=victoryScale.value;scaleY=victoryScale.value},fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary,textAlign=TextAlign.Center)
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        OutlinedButton(onClick={g.undo()},enabled=g.moves.isNotEmpty()&&g.finished==null&&g.replay<0,modifier=Modifier.weight(1f)){Text("Отмена")}
-                        OutlinedButton(onClick={
+                        PixelButton("Отмена",Modifier.weight(1f),enabled=g.moves.isNotEmpty()&&g.finished==null&&g.replay<0,onClick={g.undo()})
+                        PixelButton("Подсказка",Modifier.weight(1f),enabled=!g.botTurn&&g.finished==null&&g.replay<0,onClick={
                             val r=g.revision;val p=g.pos
                             scope.launch { val m=withContext(Dispatchers.Default){Bot.choose(p,3)};if(r==g.revision&&g.replay<0&&g.finished==null){g.hint=m;g.prefix=emptyList()} }
-                        },enabled=!g.botTurn&&g.finished==null&&g.replay<0,modifier=Modifier.weight(1f)){Text("Подсказка")}
-                        OutlinedButton(onClick={showHistory=true},modifier=Modifier.weight(1f)){Text("Ходы")}
+                        })
+                        PixelButton("Ходы",Modifier.weight(1f),onClick={showHistory=true})
                     }
                     if(g.replay>=0) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         TextButton(onClick={g.replay=(g.replay-1).coerceAtLeast(0)},enabled=g.replay>0){Text("◀")}
@@ -246,15 +261,30 @@ private val Mint=Color(0xFF67D6AD)
         }},confirmButton={TextButton(onClick={g.replay=0;showHistory=false}){Text("Повтор с начала")}},dismissButton={TextButton(onClick={showHistory=false}){Text("Закрыть")}})
     }
 }
+@Composable private fun PixelButton(label:String,modifier:Modifier=Modifier,enabled:Boolean=true,accent:Boolean=false,onClick:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    val bg=if(accent)c.primary else c.surface
+    val fg=if(accent)c.onPrimary else c.onSurface
+    Box(modifier.heightIn(min=46.dp).background(Color.Black.copy(alpha=.30f),PixelShape).padding(bottom=3.dp)
+        .background(if(enabled)bg else c.surfaceVariant,PixelShape)
+        .border(1.dp,if(accent)c.primary else c.outline,PixelShape)
+        .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+        .padding(horizontal=3.dp,vertical=10.dp),contentAlignment=Alignment.Center){
+        Text(label,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis,color=fg.copy(alpha=if(enabled)1f else .38f),textAlign=TextAlign.Center)
+    }
+}
 @Composable private fun Setting(title:String,value:Boolean,change:(Boolean)->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,Modifier.weight(1f));Switch(value,change)}
 }
 @Composable private fun Player(g:Game,side:Int) {
     val active=g.showing.turn==side&&g.finished==null
-    Surface(color=if(active)MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-            Face(side,false,Modifier.size(42.dp))
-            Column(Modifier.weight(1f).padding(start=12.dp)){Text(if(side==1)"Жёлтый Verity" else if(g.mode==0)"Синий Verity · ИИ" else "Синий Verity",style=MaterialTheme.typography.titleMedium);Text("${g.showing.board.count{it*side>0}} фигур",style=MaterialTheme.typography.labelMedium)}
+    Surface(color=if(active)MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,shape=PixelShape,modifier=Modifier.fillMaxWidth(),border=BorderStroke(1.dp,if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)) {
+        Row(Modifier.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+            Face(side,false,Modifier.size(38.dp))
+            Column(Modifier.weight(1f).padding(start=10.dp)){
+                Text(if(side==1)"Жёлтый Verity" else "Синий Verity",fontSize=15.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text("${g.showing.board.count{it*side>0}} фигур"+if(side==-1&&g.mode==0)" · Бот" else "",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             val time=if(side==1)g.yellow else g.blue
             Text(if(g.minutes==0)"∞" else "%02d:%02d".format((time+999)/60000,(time+999)/1000%60),style=MaterialTheme.typography.headlineSmall)
         }
@@ -266,14 +296,14 @@ private val Mint=Color(0xFF67D6AD)
     val moving=remember{Animatable(1f)}
     LaunchedEffect(g.moves.size,g.replay) { if(g.replay<0&&last!=null){moving.snapTo(0f);moving.animateTo(1f,tween((160*(last.path.size-1)).coerceAtMost(600),easing=FastOutSlowInEasing))}else moving.snapTo(1f) }
     val angle by animateFloatAsState(if(g.mode==1&&g.rotate&&p.turn==-1)180f else 0f,tween(250),label="flip")
-    val light=Color(0xFFE7E0CE);val dark=Color(0xFF40665C)
+    val light=Color(0xFFDED5B7);val dark=Color(0xFF596B46)
     val board=p.board.toMutableList()
     if(g.replay<0&&g.prefix.size>1) {
         val from=g.prefix.first();val to=g.prefix.last();var piece=board[from];board[from]=0
         if(g.prefix.any{(piece==1&&it/8==0)||(piece==-1&&it/8==7)})piece*=2
         board[to]=piece
     }
-    BoxWithConstraints(modifier.border(2.dp,Color(0xFF243E36),RoundedCornerShape(10.dp))) {
+    BoxWithConstraints(modifier) {
         val cell=maxWidth/8
         Column {
             for(r in 0..7) Row {
@@ -283,11 +313,19 @@ private val Mint=Color(0xFF67D6AD)
                     val dest=g.replay<0&&g.finished==null&&!g.botTurn&&g.prefix.isNotEmpty()&&i in g.destinations
                     val highlighted=i==last?.from||i==last?.to
                     val hint=g.replay<0&&(i==g.hint?.from||i==g.hint?.path?.getOrNull(1))
-                    val bg=when{selected->Color(0xFFA8D47B);hint->Color(0xFFDBA644);highlighted->Color(0xFF82A67F);(r+c)%2==0->light;else->dark}
+                    val bg=when{selected->Color(0xFF8DA859);hint->Color(0xFFBD9C48);highlighted->Color(0xFF7C8C58);(r+c)%2==0->light;else->dark}
                     Box(Modifier.size(cell).background(bg).semantics{contentDescription="${'a'+c}${8-r}, "+when(board[i]){1->"жёлтая";2->"жёлтая дамка";-1->"синяя";-2->"синяя дамка";else->"пусто"}}.clickable{onTap(i)},contentAlignment=Alignment.Center){
-                        if(dest) Box(Modifier.size(cell*0.26f).background(Color(0xAAE9FFB4),RoundedCornerShape(100)))
+                        Canvas(Modifier.matchParentSize()){
+                            val unit=size.width/8f
+                            for(y in 0..7)for(x in 0..7){
+                                val hash=(i*37+x*13+y*71+x*y*3)%23
+                                if(hash<4) drawRect(if(hash==0)Color.White.copy(alpha=.065f) else Color.Black.copy(alpha=.035f),Offset(x*unit,y*unit),Size(unit,unit))
+                            }
+                            if(selected)drawRect(Color(0xFFE7F2AE),Offset(2.dp.toPx(),2.dp.toPx()),Size(size.width-4.dp.toPx(),size.height-4.dp.toPx()),style=Stroke(2.dp.toPx()))
+                        }
+                        if(dest) Box(Modifier.size(cell*0.23f).background(Color(0xCCE9F3B1),PixelShape))
                         if(g.replay<0 && g.finished==null && !g.botTurn && g.prefix.isEmpty() && i in g.destinations && board[i]!=0)
-                            Box(Modifier.size(cell*.94f).border(2.dp,Color(0xFFBBE997),RoundedCornerShape(100)))
+                            Box(Modifier.size(cell*.94f).border(1.dp,Color(0xFFB5CF80),PixelShape))
                     }
                 }
             }
@@ -317,22 +355,57 @@ private val Mint=Color(0xFF67D6AD)
         }
     }
 }
+// Original 24-pixel sprite, not a rescaled emoji. Every pixel is a flat color.
+private fun sprite(piece:Int,king:Boolean):IntArray {
+    val pixels=IntArray(24*24)
+    fun put(x:Int,y:Int,c:Int){if(x in 0..23 && y in 0..23)pixels[y*24+x]=c}
+    val cy=if(king)13f else 11.5f
+    val radius=if(king)9f else 10f
+    for(y in 0..23)for(x in 0..23){
+        val dx=x-11.5f;val dy=y-cy
+        val d=dx*dx+dy*dy
+        if(d<=radius*radius){
+            val shade=when{
+                d>(radius-1)*(radius-1)->1
+                dy>radius*.55f->2
+                dy< -radius*.65f && dx<2->4
+                else->3
+            }
+            put(x,y,shade)
+        }
+    }
+    val eyeY=if(king)9 else 8
+    for(x in listOf(8,15))for(y in eyeY..eyeY+3){put(x,y,5);if(y in eyeY+1..eyeY+2)put(x+1,y,5)}
+    // The characteristic wide, upturned Verity smile with small corner hooks.
+    val mouthY=if(king)13 else 12
+    val smile=listOf(5 to 0,6 to -1,6 to 0,7 to 1,8 to 2,9 to 3,10 to 3,11 to 4,12 to 4,13 to 3,14 to 3,15 to 2,16 to 1,17 to 0,17 to -1,18 to 0)
+    for((x,y) in smile){put(x,mouthY+y,5);if(x in 7..16)put(x,mouthY+y+1,5)}
+    if(king){
+        val crown=listOf("6000006000006","6600066600066","6760676760676","6777677767776","6777777777776","6666666666666")
+        for((y,row) in crown.withIndex())for((x,ch) in row.withIndex())if(ch!='0')put(x+5,y+1,ch.digitToInt())
+    }
+    return pixels
+}
 @Composable private fun Face(piece:Int,king:Boolean,modifier:Modifier) {
-    Canvas(modifier) {
-        val r=size.minDimension*0.44f
-        val c=Offset(size.width/2,size.height/2)
-        val base=if(piece>0)Yellow else Blue
-        val edge=if(piece>0)Color(0xFFBA7815) else Color(0xFF153AA3)
-        val ink=if(piece>0)Color(0xFF47331E) else Color(0xFF101B48)
-        drawCircle(Color.Black.copy(alpha=.20f),r,Offset(c.x,c.y+r*.17f))
-        drawCircle(edge,r,c)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha=.65f),base,edge),Offset(c.x-r*.36f,c.y-r*.5f),r*1.65f),r*.94f,c)
-        for(s in listOf(-1,1))drawOval(ink,Offset(c.x+s*r*.35f-r*.11f,c.y-r*.28f),Size(r*.22f,r*.33f))
-        drawArc(ink,15f,150f,false,Offset(c.x-r*.48f,c.y-r*.06f),Size(r*.96f,r*.65f),style=Stroke(r*.095f,cap=StrokeCap.Round))
-        if(king) {
-            val crown=Path().apply {moveTo(c.x-r*.55f,c.y-r*.52f);lineTo(c.x-r*.69f,c.y-r*1.02f);lineTo(c.x-r*.23f,c.y-r*.8f);lineTo(c.x,c.y-r*1.12f);lineTo(c.x+r*.23f,c.y-r*.8f);lineTo(c.x+r*.69f,c.y-r*1.02f);lineTo(c.x+r*.55f,c.y-r*.52f);close()}
-            drawPath(crown,Brush.verticalGradient(listOf(Color(0xFFFFF3A3),Color(0xFFDA8C15))))
-            drawPath(crown,Color(0xFF96601C),style=Stroke(r*.045f))
+    val pixels=remember(piece,king){sprite(piece,king)}
+    val palette=remember(piece){
+        if(piece>0)listOf(Color.Transparent,Color(0xFFA98A00),Color(0xFFE0B900),Color(0xFFFFE31A),Color(0xFFFFF26B),Color(0xFF18160D),Color(0xFF9B6010),Color(0xFFFFC64B))
+        else listOf(Color.Transparent,Color(0xFF173582),Color(0xFF2457BE),Color(0xFF4387FF),Color(0xFF80B5FF),Color(0xFF101928),Color(0xFF9B6010),Color(0xFFFFC64B))
+    }
+    Canvas(modifier){
+        val u=size.minDimension/24f
+        val ox=(size.width-24*u)/2
+        val oy=(size.height-24*u)/2
+        drawRect(Color.Black.copy(alpha=.20f),Offset(ox+5*u,oy+21*u),Size(14*u,2*u))
+        // Horizontal runs avoid overdraw and retain crisp pixel edges at any display density.
+        for(y in 0..23){
+            var x=0
+            while(x<24){
+                val color=pixels[y*24+x];var end=x+1
+                while(end<24&&pixels[y*24+end]==color)end++
+                if(color!=0)drawRect(palette[color],Offset(ox+x*u,oy+y*u),Size((end-x)*u,u))
+                x=end
+            }
         }
     }
 }
