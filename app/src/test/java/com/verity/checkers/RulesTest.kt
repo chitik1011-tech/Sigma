@@ -10,5 +10,12 @@ class RulesTest {
     @Test fun flyingKing(){ val p=pos(42 to 2,28 to -1); assertEquals(setOf(21,14,7),Rules.legal(p).map{it.to}.toSet()) }
     @Test fun noMovesLoss(){ assertEquals(-1,Rules.result(listOf(pos(0 to 1)))) }
     @Test fun botLegal(){ val p=Rules.initial(); for(l in 0..4) assertTrue(Bot.choose(p,l) in Rules.legal(p)) }
+    @Test fun drawLimits(){ 
+        val p=pos(42 to 2,7 to -2,44 to 1,17 to -1,46 to 1,19 to -1)
+        assertFalse(Rules.automaticDraw(p.copy(quiet=30,stable=30)))
+        assertTrue(Rules.automaticDraw(p.copy(quiet=50,stable=50)))
+        assertFalse(Rules.automaticDraw(p.copy(stable=119)))
+        assertTrue(Rules.automaticDraw(p.copy(stable=120)))
+    }
     @Test fun repetition(){ val p=Rules.initial(); assertEquals(0,Rules.result(listOf(p,p,p))) }
 }

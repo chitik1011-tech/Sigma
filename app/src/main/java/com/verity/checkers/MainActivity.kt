@@ -30,6 +30,8 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -62,6 +64,7 @@ private class Game(context:Context) {
     var recorded by mutableStateOf(false)
     var active by mutableStateOf(false)
     var revision by mutableIntStateOf(0)
+    private var lastSave=0L
     val pos get()=history.last().pos
     val showing get()=if(replay>=0) history[replay].pos else pos
     val legal by derivedStateOf { Rules.legal(pos) }
@@ -97,7 +100,8 @@ private class Game(context:Context) {
         if(minutes==0 || finished!=null || replay>=0 || !active) return
         if(pos.turn==1) yellow=(yellow-ms).coerceAtLeast(0) else blue=(blue-ms).coerceAtLeast(0)
         if(yellow==0L || blue==0L) finish(if(yellow==0L) -1 else 1)
-        save()
+        val now=SystemClock.elapsedRealtime()
+        if(now-lastSave>=1000){lastSave=now;save()}
     }
     private fun finish(result:Int) {
         finished=result
@@ -176,7 +180,7 @@ private val Mint=Color(0xFF67D6AD)
             }
         }
         Scaffold(topBar={TopAppBar(title={Column{Text("VERITY",letterSpacing=3.sp);Text("CHECKERS  /  РУССКИЕ ШАШКИ",style=MaterialTheme.typography.labelSmall)}},actions={TextButton(onClick={settings=true}){Text("Настройки")}})}){padding->
-            BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize().padding(padding)) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){TextButton(onClick={setup=true}){Text("Новая игра")};TextButton(onClick={stats=true}){Text("Статистика")}}
                     Player(g,-1)
@@ -195,7 +199,9 @@ private val Mint=Color(0xFF67D6AD)
                         g.legal.any{it.victims.isNotEmpty()}->"Взятие обязательно"
                         else->if(g.pos.turn==1)"Ход жёлтых" else "Ход синих"
                     }
-                    Text(message,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                    val victoryScale=remember{Animatable(1f)}
+                    LaunchedEffect(g.finished){if(g.finished!=null){victoryScale.snapTo(.75f);victoryScale.animateTo(1f,spring(dampingRatio=.38f))}else victoryScale.snapTo(1f)}
+                    Text(message,modifier=Modifier.graphicsLayer{scaleX=victoryScale.value;scaleY=victoryScale.value},style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         OutlinedButton(onClick={g.undo()},enabled=g.moves.isNotEmpty()&&g.finished==null&&g.replay<0,modifier=Modifier.weight(1f)){Text("Отмена")}
@@ -221,7 +227,7 @@ private val Mint=Color(0xFF67D6AD)
             AlertDialog(onDismissRequest={if(g.active)setup=false},title={Text("Новая партия")},text={
                 Column(Modifier.verticalScroll(rememberScrollState())){
                     listOf("Против ИИ","Вдвоём","Тренировка").forEachIndexed{i,s->Row(Modifier.fillMaxWidth().clickable{m=i},verticalAlignment=Alignment.CenterVertically){RadioButton(selected=m==i,onClick={m=i});Text(s)}}
-                    if(m==0){Text("Сложность: "+listOf("Новичок","Лёгкая","Средняя","Сложная","Эксперт")[l]);Slider(value=l.toFloat(),onValueChange={l=it.toInt()},valueRange=0f..4f,steps=3)}
+                    if(m==0){Text("Сложность: "+listOf("Новичок","Лёгкая","Средняя","Сложная","Эксперт")[l]);Slider(value=l.toFloat(),onValueChange={l=it.roundToInt()},valueRange=0f..4f,steps=3)}
                     Text("Время на игрока")
                     listOf(0,1,3,5,10).chunked(3).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){row.forEach{n->FilterChip(selected=t==n,onClick={t=n},label={Text(if(n==0)"∞" else "$n мин")})}}}
                 }
@@ -258,7 +264,7 @@ private val Mint=Color(0xFF67D6AD)
     val p=g.showing
     val last=if(g.replay>=0)g.moves.getOrNull(g.replay-1) else g.moves.lastOrNull()
     val moving=remember{Animatable(1f)}
-    LaunchedEffect(g.moves.size,g.replay) { if(g.replay<0&&last!=null){moving.snapTo(0f);moving.animateTo(1f,tween(220,easing=FastOutSlowInEasing))}else moving.snapTo(1f) }
+    LaunchedEffect(g.moves.size,g.replay) { if(g.replay<0&&last!=null){moving.snapTo(0f);moving.animateTo(1f,tween((160*(last.path.size-1)).coerceAtMost(600),easing=FastOutSlowInEasing))}else moving.snapTo(1f) }
     val angle by animateFloatAsState(if(g.mode==1&&g.rotate&&p.turn==-1)180f else 0f,tween(250),label="flip")
     val light=Color(0xFFE7E0CE);val dark=Color(0xFF40665C)
     val board=p.board.toMutableList()
@@ -280,19 +286,34 @@ private val Mint=Color(0xFF67D6AD)
                     val bg=when{selected->Color(0xFFA8D47B);hint->Color(0xFFDBA644);highlighted->Color(0xFF82A67F);(r+c)%2==0->light;else->dark}
                     Box(Modifier.size(cell).background(bg).semantics{contentDescription="${'a'+c}${8-r}, "+when(board[i]){1->"жёлтая";2->"жёлтая дамка";-1->"синяя";-2->"синяя дамка";else->"пусто"}}.clickable{onTap(i)},contentAlignment=Alignment.Center){
                         if(dest) Box(Modifier.size(cell*0.26f).background(Color(0xAAE9FFB4),RoundedCornerShape(100)))
+                        if(g.replay<0 && g.finished==null && !g.botTurn && g.prefix.isEmpty() && i in g.destinations && board[i]!=0)
+                            Box(Modifier.size(cell*.94f).border(2.dp,Color(0xFFBBE997),RoundedCornerShape(100)))
                     }
                 }
+            }
+        }
+        // Keep captured faces visible briefly and fade them as the move progresses.
+        val prior=g.history.getOrNull(g.history.lastIndex-1)?.pos
+        if(g.replay<0 && last!=null && prior!=null && moving.value<1f) {
+            for((n,v) in last.victims.withIndex()) {
+                val alpha=(1f-(moving.value*last.victims.size-n).coerceIn(0f,1f))
+                val q=prior.board[v]
+                if(q!=0) Face(q,abs(q)==2,Modifier.offset(cell*(v%8),cell*(v/8)).size(cell).padding(3.dp).graphicsLayer{this.alpha=alpha;scaleX=.7f+.3f*alpha;scaleY=scaleX;rotationZ=angle})
             }
         }
         // Render above cells so the moving face is not clipped by its destination.
         for(i in 0..63) if(board[i]!=0) {
             val q=board[i]
             val anim=g.replay<0&&g.prefix.isEmpty()&&last?.to==i
-            val from=if(anim)last!!.from else i
-            val f=if(anim)moving.value else 1f
-            val dx=(from%8+(i%8-from%8)*f)*cell.value
-            val dy=(from/8+(i/8-from/8)*f)*cell.value
-            Face(q,abs(q)==2,Modifier.offset(dx.dp,dy.dp).size(cell).padding(3.dp).graphicsLayer{rotationZ=angle})
+            val route=if(anim)last!!.path else listOf(i,i)
+            val progress=if(anim)moving.value*(route.size-1) else 1f
+            val segment=progress.toInt().coerceIn(0,route.lastIndex-1)
+            val from=route[segment];val to=route[segment+1];val f=(progress-segment).coerceIn(0f,1f)
+            val dx=(from%8+(to%8-from%8)*f)*cell.value
+            val dy=(from/8+(to/8-from/8)*f)*cell.value
+            val promoted=anim&&abs(q)==2&&abs(prior?.board?.get(last!!.from)?:q)==1
+            val scale=if(promoted)1f+.13f*sin(moving.value*Math.PI).toFloat() else 1f
+            Face(q,abs(q)==2&&(!promoted||moving.value>.55f),Modifier.offset(dx.dp,dy.dp).size(cell).padding(3.dp).graphicsLayer{rotationZ=angle;scaleX=scale;scaleY=scale})
         }
     }
 }

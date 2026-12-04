@@ -8,7 +8,7 @@ data class Move(val path: List<Int>, val victims: List<Int> = emptyList()) {
     val to get() = path.last()
     fun notation() = path.joinToString(if (victims.isEmpty()) "-" else ":") { "${'a'+it%8}${8-it/8}" }
 }
-data class Position(val board: List<Int>, val turn: Int = 1, val quiet: Int = 0) {
+data class Position(val board: List<Int>, val turn: Int = 1, val quiet: Int = 0, val stable: Int = 0) {
     fun key() = board.joinToString(",") + "/" + turn
 }
 object Rules {
@@ -74,13 +74,28 @@ object Rules {
         for(j in m.path.drop(1)) piece=crown(piece,j)
         for(j in m.victims) b[j]=0
         b[m.to]=piece
-        return Position(b,-p.turn,if(m.victims.isNotEmpty() || abs(p.board[m.from])==1) 0 else p.quiet+1)
+        return Position(b,-p.turn,if(m.victims.isNotEmpty() || abs(p.board[m.from])==1) 0 else p.quiet+1, if(m.victims.isNotEmpty() || piece!=p.board[m.from]) 0 else p.stable+1)
     }
     fun result(history:List<Position>):Int? {
         val p=history.last()
         if(legal(p).isEmpty()) return -p.turn
-        if(history.count { it.key()==p.key() }>=3 || p.quiet>=30) return 0
+        if(history.count { it.board==p.board && it.turn==p.turn }>=3 || automaticDraw(p)) return 0
+        // Fifteen moves by the stronger side with at least three kings against a lone king.
+        for(side in listOf(1,-1)) {
+            fun advantage(q:Position)=q.board.count{it==side*2}>=3 &&
+                q.board.count{it*side<0}==1 && q.board.any{it==-side*2}
+            if(advantage(p)) {
+                val n=history.asReversed().takeWhile(::advantage).drop(1).count{it.turn==side}
+                if(n>=15) return 0
+            }
+        }
         return null
+    }
+    fun automaticDraw(p:Position):Boolean {
+        val n=p.board.count{it!=0}
+        val bothKings=p.board.contains(2)&&p.board.contains(-2)
+        return (bothKings && when(n){2,3->p.stable>=10;4,5->p.stable>=60;6,7->p.stable>=120;else->false}) ||
+            (n in 4..5 && p.quiet>=30) || (n in 6..7 && p.quiet>=50)
     }
 }
 object Bot {
@@ -110,7 +125,7 @@ object Bot {
         if(System.nanoTime()>deadline || Thread.currentThread().isInterrupted) throw Timeout()
         val moves=Rules.legal(p)
         if(moves.isEmpty()) return -90000-d
-        if(p.quiet>=30) return 0
+        if(Rules.automaticDraw(p)) return 0
         if(d<=0) return evaluate(p)
         var alpha=a
         for(m in moves.sortedByDescending { it.victims.size }) {
